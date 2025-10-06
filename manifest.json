@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube ISL Sign Language Companion",
+  "version": "1.0",
+  "description": "Displays ISL sign language animations for YouTube video captions.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["content.js"],
+      "css": ["static/css/style.css", "static/css/cwasa.css"]
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "images/icon16.png",
+      "48": "images/icon48.png",
+      "128": "images/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "images/icon16.png",
+    "48": "images/icon48.png",
+    "128": "images/icon128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "static/SignFiles/*.sigml",
+        "static/js/*.js",
+        "static/css/*.css",
+        "player.html"
+      ],
+      "matches": ["https://www.youtube.com/*"]
+    }
+  ]
+}
