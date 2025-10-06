@@ -10,32 +10,26 @@
   "background": {
     "service_worker": "background.js"
   },
-  "content_scripts": [
-    {
-      "matches": ["https://www.youtube.com/*"],
-      "js": ["content.js"],
-      "css": ["static/css/style.css", "static/css/cwasa.css"]
-    }
-  ],
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
-      "16": "images/icon16.png",
-      "48": "images/icon48.png",
-      "128": "images/icon128.png"
+      "16": "icon.png",
+      "48": "icon.png",
+      "128": "icon.png"
     }
   },
   "icons": {
-    "16": "images/icon16.png",
-    "48": "images/icon48.png",
-    "128": "images/icon128.png"
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
   },
   "web_accessible_resources": [
     {
       "resources": [
-        "static/SignFiles/*.sigml",
-        "static/js/*.js",
-        "static/css/*.css",
+        "static/SignFiles/*",
+        "static/js/*",
+        "static/css/*",
+        "static/jas/**",
         "player.html"
       ],
       "matches": ["https://www.youtube.com/*"]

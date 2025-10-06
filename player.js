@@ -1,3 +1,16 @@
+// Initialize the CWASA player
+document.addEventListener('DOMContentLoaded', (event) => {
+    const initCfg = {
+        // Override the default resource paths to point to the extension's local files.
+        "jasBase": chrome.runtime.getURL("static/jas/loc2021/"),
+        "avJARBase": "avatars", // This is relative to jasBase
+        
+        "avsbsl": ["luna", "siggi", "anna", "marc", "francoise"],
+        "avSettings": { "avList": "avsbsl", "initAv": "marc" }
+    };
+    CWASA.init(initCfg);
+});
+
 var playerAvailableToPlay = true;
 
 // This function is now adapted for the extension
@@ -16,60 +29,105 @@ function startPlayer(sigmlFileName) {
     }, 100);
 }
 
-// Main animation loop
-function playWords(wordArray) {
-  let i = 0;
-  const totalWords = wordArray.length;
+// --- Animation Queue System ---
+let wordQueue = [];
+let isPlayerProcessing = false;
 
-  var int = setInterval(function () {
-    if (i >= totalWords) {
-      clearInterval(int);
-      console.log("Finished playing all words.");
-      return;
-    }
+// A more robust function that waits for the player to be ready for the next animation.
+function waitForPlayerReady() {
+    return new Promise(resolve => {
+        let lastGloss = null;
+        let stableCount = 0;
 
-    // A simple check to see if the player is ready for the next animation.
-    // This is a basic approach; a more robust solution would use player events if available.
-    const currentGloss = document.querySelector(".txtGloss.av0").value;
-    if (currentGloss === "[none]" || currentGloss === "") {
-        playerAvailableToPlay = true;
-    } else {
-        // A simple way to check if the animation is "stuck" or finished.
-        // If the gloss doesn't change, we assume it's ready.
-        setTimeout(() => {
-            const newGloss = document.querySelector(".txtGloss.av0").value;
-            if (newGloss === currentGloss) {
-                playerAvailableToPlay = true;
+        const interval = setInterval(() => {
+            const currentGloss = document.querySelector(".txtGloss.av0").value;
+
+            // Condition 1: Player is explicitly ready.
+            if (currentGloss === "[none]" || currentGloss === "") {
+                clearInterval(interval);
+                resolve();
+                return;
             }
-        }, 500); // Wait 500ms to see if gloss changes
-    }
 
+            // Condition 2: Animation has finished (gloss is stable).
+            if (currentGloss === lastGloss) {
+                stableCount++;
+            } else {
+                lastGloss = currentGloss;
+                stableCount = 0;
+            }
 
-    if (playerAvailableToPlay) {
-      playerAvailableToPlay = false;
-      const word = wordArray[i];
-      console.log("CURRENTLY PLAYING", word);
-      startPlayer(word + ".sigml");
-      i++;
-    }
-  }, 1500); // Interval between checking if player is ready
+            // If the gloss hasn't changed for 5 checks (500ms), assume it's finished.
+            if (stableCount >= 5) {
+                clearInterval(interval);
+                resolve();
+            }
+        }, 100); // Check every 100ms
+    });
 }
 
+// Plays a single word or spells it out if not found.
+async function playOrSpellWord(word) {
+    const wordFileName = word.toLowerCase() + ".sigml";
+    const wordSigmlUrl = chrome.runtime.getURL('static/SignFiles/' + wordFileName);
+
+    try {
+        const response = await fetch(wordSigmlUrl);
+        if (!response.ok) throw new Error('Word not found');
+        
+        console.log("Playing word:", word);
+        startPlayer(wordFileName);
+    } catch (error) {
+        console.log(`Word "${word}" not found. Spelling it instead.`);
+        const chars = word.toLowerCase().split('');
+        for (const char of chars) {
+            await waitForPlayerReady();
+            const charFileName = char + ".sigml";
+            const charSigmlUrl = chrome.runtime.getURL('static/SignFiles/' + charFileName);
+            try {
+                const charResponse = await fetch(charSigmlUrl);
+                if (!charResponse.ok) throw new Error('Char not found');
+                
+                console.log("...spelling character:", char);
+                startPlayer(charFileName);
+                await new Promise(resolve => setTimeout(resolve, 400)); // Shorter delay for letters
+            } catch (charError) {
+                console.log(`...could not find SiGML for character "${char}". Skipping.`);
+            }
+        }
+    }
+}
+
+// Processes the word queue one word at a time.
+async function processQueue() {
+    if (isPlayerProcessing) return;
+    isPlayerProcessing = true;
+
+    while (wordQueue.length > 0) {
+        const word = wordQueue.shift();
+        await waitForPlayerReady();
+        await playOrSpellWord(word);
+    }
+
+    isPlayerProcessing = false;
+    console.log("Word queue is empty.");
+}
 
 // Listen for messages from the content script
 window.addEventListener('message', (event) => {
-    // Basic security check: ensure the message is from the same origin
-    if (event.source !== window.parent) {
-        return;
-    }
+    if (event.source !== window.parent) return;
 
     const message = event.data;
     if (message.action === 'animate' && message.text) {
-        console.log("Received text to animate:", message.text);
-        // Sanitize and split the text into words
-        const words = message.text.trim().split(/\s+/);
+        // Sanitize the text by removing common punctuation before processing.
+        const sanitizedText = message.text.trim().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g,"");
+        
+        console.log("Queuing sanitized text:", sanitizedText);
+        const words = sanitizedText.split(/\s+/).filter(word => word.length > 0);
+        
         if (words.length > 0) {
-            playWords(words);
+            wordQueue.push(...words);
+            processQueue(); // Trigger the queue processor
         }
     }
 });
