@@ -56,13 +56,16 @@ sub.addEventListener("click", () => {
   console.log("INPUT is ", input);
 
   $.ajax({
-    url: "/",
+    url: "/process_text",
     type: "POST",
-    data: { text: input },
+    contentType: "application/json",
+    data: JSON.stringify({ text: input }),
     success: function (res) {
-      convert_json_to_arr(res);
+      // The new endpoint returns a different structure
+      const words = res.isl_order;
+      wordArray = words; // Update the global wordArray
       play_each_word();
-      display_isl_text(res);
+      display_isl_text(words);
     },
     error: function (xhr) {
       console.log(xhr);
@@ -72,10 +75,7 @@ sub.addEventListener("click", () => {
 
 function display_isl_text(words) {
   let p = document.getElementById("isl_text");
-  p.textContent = "";
-  Object.keys(words).forEach(function (key) {
-    p.textContent += words[key] + " ";
-  });
+  p.textContent = words.join(" ");
 }
 // displays currently playing word/letter
 function display_curr_word(word) {
@@ -94,11 +94,7 @@ function display_err_message() {
 
 // converts the returned  json to array
 function convert_json_to_arr(words) {
-  wordArray = [];
-  console.log("wordArray", words);
-  Object.keys(words).forEach(function (key) {
-    wordArray.push(words[key]);
-  });
+  wordArray = Array.isArray(words) ? words : Object.values(words);
   console.log("wordArray", wordArray);
 }
 

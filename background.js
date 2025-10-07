@@ -1,7 +1,8 @@
-// background.js
-// This script runs in the background of the extension.
-// For now, it's a placeholder.
-
-chrome.runtime.onInstalled.addListener(() => {
-  console.log("YouTube ISL Extension installed.");
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.url.includes("youtube.com/watch")) {
+    chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["content.js"]
+    });
+  }
 });

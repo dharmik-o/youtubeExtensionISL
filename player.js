@@ -119,15 +119,28 @@ window.addEventListener('message', (event) => {
 
     const message = event.data;
     if (message.action === 'animate' && message.text) {
-        // Sanitize the text by removing common punctuation before processing.
         const sanitizedText = message.text.trim().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g,"");
         
-        console.log("Queuing sanitized text:", sanitizedText);
-        const words = sanitizedText.split(/\s+/).filter(word => word.length > 0);
-        
-        if (words.length > 0) {
-            wordQueue.push(...words);
-            processQueue(); // Trigger the queue processor
+        if (sanitizedText.length > 0) {
+            // Send the sanitized text to the backend for NLP processing.
+            fetch('http://localhost:5000/process_text', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ text: sanitizedText }),
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.isl_order && data.isl_order.length > 0) {
+                    console.log("Received ISL-ordered words:", data.isl_order);
+                    wordQueue.push(...data.isl_order);
+                    processQueue(); // Trigger the queue processor
+                }
+            })
+            .catch(error => {
+                console.error('Error processing text with backend:', error);
+            });
         }
     }
 });
