@@ -66,34 +66,50 @@ function waitForPlayerReady() {
     });
 }
 
-// Plays a single word or spells it out if not found.
-async function playOrSpellWord(word) {
-    const wordFileName = word.toLowerCase() + ".sigml";
-    const wordSigmlUrl = chrome.runtime.getURL('static/SignFiles/' + wordFileName);
+// --- New function to display an image ---
+function displayImage(url) {
+    const imageContainer = document.getElementById('image-display');
+    if (!imageContainer) {
+        console.error("Image display container not found.");
+        return;
+    }
+    
+    // Set the image and make the container visible
+    imageContainer.innerHTML = `<img src="${url}" style="max-width: 90%; max-height: 90%; object-fit: contain;">`;
+    imageContainer.style.visibility = 'visible';
+}
 
-    try {
-        const response = await fetch(wordSigmlUrl);
-        if (!response.ok) throw new Error('Word not found');
-        
-        console.log("Playing word:", word);
-        startPlayer(wordFileName);
-    } catch (error) {
-        console.log(`Word "${word}" not found. Spelling it instead.`);
-        const chars = word.toLowerCase().split('');
-        for (const char of chars) {
-            await waitForPlayerReady();
-            const charFileName = char + ".sigml";
-            const charSigmlUrl = chrome.runtime.getURL('static/SignFiles/' + charFileName);
-            try {
-                const charResponse = await fetch(charSigmlUrl);
-                if (!charResponse.ok) throw new Error('Char not found');
-                
-                console.log("...spelling character:", char);
-                startPlayer(charFileName);
-                await new Promise(resolve => setTimeout(resolve, 400)); // Shorter delay for letters
-            } catch (charError) {
-                console.log(`...could not find SiGML for character "${char}". Skipping.`);
-            }
+// --- New function to hide the image ---
+function hideImage() {
+    const imageContainer = document.getElementById('image-display');
+    if (imageContainer) {
+        imageContainer.style.visibility = 'hidden';
+    }
+}
+
+async function playWord(word) {
+    hideImage(); // Ensure image is hidden before playing a sign
+    const wordFileName = word.toLowerCase() + ".sigml";
+    startPlayer(wordFileName);
+}
+
+async function spellWord(word) {
+    hideImage(); // Ensure image is hidden before spelling
+    console.log(`Spelling word: "${word}"`);
+    const chars = word.toLowerCase().split('');
+    for (const char of chars) {
+        await waitForPlayerReady();
+        const charFileName = char + ".sigml";
+        const charSigmlUrl = chrome.runtime.getURL('static/SignFiles/' + charFileName);
+        try {
+            const charResponse = await fetch(charSigmlUrl);
+            if (!charResponse.ok) throw new Error('Char not found');
+            
+            console.log("...spelling character:", char);
+            startPlayer(charFileName);
+            await new Promise(resolve => setTimeout(resolve, 400)); // Shorter delay for letters
+        } catch (charError) {
+            console.log(`...could not find SiGML for character "${char}". Skipping.`);
         }
     }
 }
@@ -104,9 +120,20 @@ async function processQueue() {
     isPlayerProcessing = true;
 
     while (wordQueue.length > 0) {
-        const word = wordQueue.shift();
+        const item = wordQueue.shift();
         await waitForPlayerReady();
-        await playOrSpellWord(word);
+
+        if (item.type === 'ISL') {
+            await playWord(item.word);
+        } else if (item.type === 'image') {
+            displayImage(item.url);
+            // Wait for a bit to show the image
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            hideImage();
+        } else if (item.type === 'spell') {
+            await spellWord(item.word);
+        }
+        // If type is 'none', we just skip it.
     }
 
     isPlayerProcessing = false;
@@ -132,9 +159,9 @@ window.addEventListener('message', (event) => {
             })
             .then(response => response.json())
             .then(data => {
-                if (data.isl_order && data.isl_order.length > 0) {
-                    console.log("Received ISL-ordered words:", data.isl_order);
-                    wordQueue.push(...data.isl_order);
+                if (data.results && data.results.length > 0) {
+                    console.log("Received processed words:", data.results);
+                    wordQueue.push(...data.results);
                     processQueue(); // Trigger the queue processor
                 }
             })

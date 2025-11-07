@@ -89,6 +89,7 @@ def check_word_and_get_resource(word, trie):
     """
     Checks if the word exists in ISL dictionary.
     If not, fetches an image using Pexels.
+    If no image is found, it will be finger-spelled.
     """
     if trie.search(word.lower()):
         return {"word": word, "type": "ISL"}
@@ -97,4 +98,4 @@ def check_word_and_get_resource(word, trie):
         if images:
             return {"word": word, "type": "image", "url": images[0]}
         else:
-            return {"word": word, "type": "none"}
+            return {"word": word, "type": "spell"}

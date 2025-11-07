@@ -43,6 +43,24 @@
         overflow-y: hidden !important;
         overflow-x: hidden !important;
     }
+    #main-container {
+        display: flex;
+        width: 100%;
+        height: 80vh; /* Adjust height as needed */
+        align-items: stretch;
+    }
+    .player.card {
+        flex: 1;
+        margin-right: 10px;
+    }
+    #image-display {
+        flex: 1;
+        border: 1px solid #ccc;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        visibility: hidden; /* Initially hidden */
+    }
 </style>
 
 </head>
@@ -80,63 +98,47 @@ function startPlayer(sigmlURL) {
 </script>
 <div class="main">
     <div class="container">
-        <!-- animation player frame -->
-        <div class="player card" >
-            <a id="player"></a>
-            <div class="anim"> 
-                <div style="box-sizing: border-box; width: 100%; height: 100%; padding: 15px;" >
-                    <table align="center" style="width:100%; height:100%;" >
-                    <tr align="center">
-                    
-                    <!--================================================================-->
-                    <!-- CWA signing avatar panel 0 -->
-                    <!--================================================================-->
-                    <!-- Replaced by an avatar panel -->
-                    <!--================================================================-->
-                    <td width="100%" height="90%" >
-                        <div class="CWASAAvatar av0" align="center" ></div>
-                    </td>
-                    <!--================================================================-->
-                    
-                    </tr><tr>
-                    
-                    <td align="center" >
-                    
-                    <span class="CWASAAvMenu av0" ></span>
-                    <input type="button" value="Sign" class="bttnPlaySiGMLURL av0" />
-                    <input type="button" value="Stop" class="bttnStop av0" />
-                    <span class="CWASASpeed av0" ></span>
-                    <br/>
-                    
-                    <span style="font-size: 90%;" >
-                    Sign/Frame:
-                    <input class="txtSF av0" value="0/0" type="text">
-                    Gloss:
-                    <input class="txtGloss av0" value="[none]" type="text">
-                    </span>
-                    <span class="spanInfo av0">
-                        Status:
-                        <input type="text" class="statusExtra av0">
+        <div id="main-container">
+            <!-- animation player frame -->
+            <div class="player card" >
+                <a id="player"></a>
+                <div class="anim"> 
+                    <div style="box-sizing: border-box; width: 100%; height: 100%; padding: 15px;" >
+                        <table align="center" style="width:100%; height:100%;" >
+                        <tr align="center">
+                        <td width="100%" height="90%" >
+                            <div class="CWASAAvatar av0" align="center" ></div>
+                        </td>
+                        </tr><tr>
+                        <td align="center" >
+                        <span class="CWASAAvMenu av0" ></span>
+                        <input type="button" value="Sign" class="bttnPlaySiGMLURL av0" />
+                        <input type="button" value="Stop" class="bttnStop av0" />
+                        <span class="CWASASpeed av0" ></span>
+                        <br/>
+                        <span style="font-size: 90%;" >
+                        Sign/Frame:
+                        <input class="txtSF av0" value="0/0" type="text">
+                        Gloss:
+                        <input class="txtGloss av0" value="[none]" type="text">
                         </span>
-                    <!--  CachedSiGML URL  -->
-                    <input type="text" id="URLText" class="txtSiGMLURL av0 undisplayed" value="" />
-                    
-                    <script language="javascript">
-                    // Set default sign
-                    // console.log("here");
-                    setSiGMLURL("SignFiles/B.sigml");
-                    
-                    </script>
-                    
-                    </td>
-                    </tr>
-                    
-                    </table>
-                    
-                    </div>
-                    
+                        <span class="spanInfo av0">
+                            Status:
+                            <input type="text" class="statusExtra av0">
+                            </span>
+                        <input type="text" id="URLText" class="txtSiGMLURL av0 undisplayed" value="" />
+                        <script language="javascript">
+                        setSiGMLURL("SignFiles/B.sigml");
+                        </script>
+                        </td>
+                        </tr>
+                        </table>
+                        </div>
+                </div>
             </div>
-            
+            <div id="image-display">
+                <!-- Image will be inserted here -->
+            </div>
         </div>
         <!-- input for text -->
         <div class="englishInput">

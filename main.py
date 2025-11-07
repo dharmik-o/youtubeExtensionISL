@@ -1,6 +1,12 @@
 import spacy
 from flask import Flask, request, jsonify, render_template, send_from_directory
 from flask_cors import CORS
+import os
+import requests
+from urllib.parse import quote
+from dotenv import load_dotenv  # load variables from .env
+
+load_dotenv()  # ensure .env values are available
 
 # --- App and NLP Model Initialization ---
 app = Flask(__name__, static_folder='static', static_url_path='')
@@ -14,36 +20,145 @@ except OSError:
     print("Please run: python -m spacy download en_core_web_sm")
     nlp = None
 
-# --- NLP Logic for ISL Structure ---
-def text_to_isl_structure(sentence):
-    if not nlp:
-        return sentence.split()
+# --- Trie Implementation ---
+class TrieNode:
+    def __init__(self):
+        self.children = {}
+        self.is_end = False
+
+class Trie:
+    def __init__(self):
+        self.root = TrieNode()
+
+    def insert(self, word):
+        node = self.root
+        for char in word.lower():
+            node = node.children.setdefault(char, TrieNode())
+        node.is_end = True
+
+    def search(self, word):
+        node = self.root
+        for char in word.lower():
+            if char not in node.children:
+                return False
+            node = node.children[char]
+        return node.is_end
+
+# --- Load words into Trie ---
+def load_words_into_trie(filepath="words.txt"):
+    trie = Trie()
+    try:
+        with open(filepath, "r", encoding="utf-8") as file:
+            for line in file:
+                word = line.strip()
+                if word:
+                    trie.insert(word)
+        print(f"✅ Loaded ISL words from {filepath}")
+    except FileNotFoundError:
+        print(f"⚠️ Warning: {filepath} not found.")
+    return trie
+
+trie = load_words_into_trie()
+
+# --- Fetch Images from Pexels API ---
+PEXELS_API_KEY = os.getenv("PEXELS_API_KEY")
+PEXELS_URL = "https://api.pexels.com/v1/search"
+
+def fetch_image(word, num_images=1):
+    if not PEXELS_API_KEY:
+        print("⚠️ Missing PEXELS_API_KEY. Please set it as an environment variable.")
+        return []
+
+    headers = {"Authorization": PEXELS_API_KEY}
+    params = {"query": word, "per_page": num_images}
+
+    try:
+        res = requests.get(PEXELS_URL, headers=headers, params=params, timeout=10)
+        res.raise_for_status()
+        data = res.json()
+
+        image_urls = [photo["src"]["medium"] for photo in data.get("photos", [])[:num_images]]
+        return image_urls
+    except Exception as e:
+        print(f"⚠️ Error fetching image for '{word}': {e}")
+        return []
+
+# --- Check Word and Fetch Resource ---
+def check_word_and_get_resource(word, trie):
+    if trie.search(word.lower()):
+        return {"word": word, "type": "ISL"}
+    else:
+        images = fetch_image(word)
+        if images:
+            return {"word": word, "type": "image", "url": images[0]}
+        else:
+            return {"word": word, "type": "none"}
+
+def convert_to_isl_format(sentence: str, nlp):
+    """
+    Converts an English sentence to an ISL-friendly format.
+    Handles:
+      - SVO to SOV structure
+      - WH questions
+      - Imperatives and short phrases
+      - Preserves meaningful words like adjectives/adverbs
+    """
+    sentence = sentence.strip().lower()
+    if not sentence:
+        return "Empty input."
 
     doc = nlp(sentence)
     
-    # 1. Prioritize important words (NOUN, VERB, ADJ, ADV) that are not stop words.
-    important_words = [token for token in doc if token.pos_ in ["NOUN", "VERB", "ADJ", "ADV"] and not token.is_stop]
+    subject, verb, dobject, iobject, prep_object, question_word = "", "", "", "", "", ""
 
-    # If the strict filter yields results, use the ISL reordering logic.
-    important_words = [
-    token for token in doc
-    if token.pos_ in ["NOUN", "VERB", "ADJ", "ADV", "INTJ", "PRON", "AUX"]
-    and not token.is_punct
-]
+    # --- Root Verb Detection ---
+    for token in doc:
+        if token.dep_ == "ROOT" and token.pos_ == "VERB":
+            verb = token.lemma_
+            break
 
-    if important_words:
-        lemmas = [token.lemma_ for token in important_words]
-        nouns = [t.lemma_ for t in important_words if t.pos_ == "NOUN"]
-        verbs = [t.lemma_ for t in important_words if t.pos_ == "VERB" or t.pos_ == "AUX"]
-        others = [t.lemma_ for t in important_words if t.pos_ not in ["NOUN", "VERB", "AUX"]]
-        isl_order = nouns + others + verbs
-        return isl_order
+    # --- Component Extraction ---
+    for token in doc:
+        # WH words (who, what, where, etc.)
+        if token.tag_ in ['WDT', 'WP', 'WP$', 'WRB']:
+            question_word = token.text
+            continue
 
-    fallback_words = [token.lemma_ for token in doc if not token.is_stop and not token.is_punct]
-    if not fallback_words:
-        fallback_words = [token.text for token in doc if not token.is_punct]
-    return fallback_words
+        if "subj" in token.dep_:
+            subject = token.text
+        elif "dobj" in token.dep_:
+            dobject = token.text
+        elif "pobj" in token.dep_:
+            prep_object = token.text
+        elif "dative" in token.dep_:
+            iobject = token.text
 
+    final_object = dobject or iobject or prep_object
+
+    # --- Case 1: Simple SVO structure ---
+    if subject and verb and final_object:
+        isl_sentence = f"{subject.upper()} {final_object.upper()} {verb.upper()}"
+    
+    # --- Case 2: Question sentences ---
+    elif question_word:
+        # E.g., "Who are you?" → "YOU WHO"
+        if subject:
+            isl_sentence = f"{subject.upper()} {question_word.upper()}"
+        else:
+            isl_sentence = f"{question_word.upper()} {verb.upper()}"
+
+    # --- Case 3: Imperative / short expressions (e.g., "Have a nice day") ---
+    else:
+        important_pos = {"NOUN", "VERB", "ADJ", "ADV", "PRON", "INTJ"}
+        words_to_skip = {'a', 'an', 'the', 'is', 'am', 'are', 'was', 'were'}
+        meaningful_words = [
+            token.text.upper()
+            for token in doc
+            if token.pos_ in important_pos and token.text not in words_to_skip
+        ]
+        isl_sentence = " ".join(meaningful_words) if meaningful_words else sentence.upper()
+
+    return isl_sentence.split()
 
 # --- Flask Routes ---
 @app.route('/')
@@ -59,10 +174,16 @@ def process_text():
     sentence = data['text']
     print(f"Received sentence: {sentence}")
     
-    isl_ordered_words = text_to_isl_structure(sentence)
+    isl_ordered_words = convert_to_isl_format(sentence, nlp)
     print(f"Processed ISL order: {isl_ordered_words}")
     
-    return jsonify({"isl_order": isl_ordered_words})
+    results = []
+    for word in isl_ordered_words:
+        result = check_word_and_get_resource(word, trie)
+        results.append(result)
+    print (results)
+    
+    return jsonify({"results": results})
 
 # Serve static files (for the web UI and extension resources)
 @app.route('/static/<path:path>')

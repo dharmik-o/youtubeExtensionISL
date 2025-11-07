@@ -20,28 +20,33 @@ recognition.onresult = (event) => {
   }
 };
 
-chrome.runtime.onMessage.addListener(async (request) => {
+chrome.runtime.onMessage.addListener((request) => {
     if (request.target !== 'offscreen') {
-        return;
+        return false; // Not for this listener
     }
 
     if (request.action === 'startRecognition') {
-        const media = await navigator.mediaDevices.getUserMedia({
+        navigator.mediaDevices.getUserMedia({
             audio: {
                 mandatory: {
                     chromeMediaSource: 'tab',
                     chromeMediaSourceId: request.streamId,
                 },
             },
+        }).then(media => {
+            const output = new AudioContext();
+            const source = output.createMediaStreamSource(media);
+            source.connect(output.destination);
+
+            recognition.lang = request.language || 'en-US';
+            recognition.start();
+        }).catch(err => {
+            console.error("Error starting recognition:", err);
         });
-
-        const output = new AudioContext();
-        const source = output.createMediaStreamSource(media);
-        source.connect(output.destination);
-
-        recognition.lang = request.language || 'en-US';
-        recognition.start();
     } else if (request.action === 'stopRecognition') {
         recognition.stop();
     }
+
+    // Return false to indicate that we are not sending an asynchronous response.
+    return false;
 });

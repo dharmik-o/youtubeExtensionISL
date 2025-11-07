@@ -61,11 +61,17 @@ sub.addEventListener("click", () => {
     contentType: "application/json",
     data: JSON.stringify({ text: input }),
     success: function (res) {
-      // The new endpoint returns a different structure
-      const words = res.isl_order;
-      wordArray = words; // Update the global wordArray
-      play_each_word();
-      display_isl_text(words);
+      if (res.results) {
+        wordArray = res.results; // Store the full results array
+        const islWords = res.results
+          .filter(item => item.type === 'ISL')
+          .map(item => item.word);
+        
+        play_each_word();
+        display_isl_text(islWords);
+      } else {
+        console.error("Invalid response structure from backend:", res);
+      }
     },
     error: function (xhr) {
       console.log(xhr);
@@ -98,29 +104,51 @@ function convert_json_to_arr(words) {
   console.log("wordArray", wordArray);
 }
 
-// plays each word
+// --- New functions to handle image display ---
+function displayImage(url) {
+    const imageContainer = document.getElementById('image-display');
+    if (imageContainer) {
+        imageContainer.innerHTML = `<img src="${url}" style="max-width: 90%; max-height: 90%; object-fit: contain;">`;
+        imageContainer.style.visibility = 'visible';
+    }
+}
+
+function hideImage() {
+    const imageContainer = document.getElementById('image-display');
+    if (imageContainer) {
+        imageContainer.style.visibility = 'hidden';
+    }
+}
+
+// plays each word or shows an image
 function play_each_word() {
-  totalWords = wordArray.length;
+  totalItems = wordArray.length;
   i = 0;
   var int = setInterval(function () {
-    if (i == totalWords) {
+    if (i == totalItems) {
       if (playerAvailableToPlay) {
         clearInterval(int);
-        finalHint = $("#inputText").val();
-        $("#textHint").html(finalHint);
         document.querySelector("#submit").disabled = false;
+        hideImage(); // Hide image at the end
       } else {
         display_err_message();
         document.querySelector("#submit").disabled = false;
       }
     } else if (playerAvailableToPlay) {
-      playerAvailableToPlay = false;
-      startPlayer("SignFiles/" + wordArray[i] + ".sigml");
-      display_curr_word(wordArray[i]);
-      console.log("CURRENTLY PLAYING", wordArray[i]);
+      const item = wordArray[i];
+      if (item.type === 'ISL') {
+        hideImage();
+        playerAvailableToPlay = false;
+        startPlayer("SignFiles/" + item.word + ".sigml");
+        display_curr_word(item.word);
+        console.log("CURRENTLY PLAYING", item.word);
+      } else if (item.type === 'image') {
+        displayImage(item.url);
+        display_curr_word(item.word + " (image)");
+        // No need to set playerAvailableToPlay to false, just wait
+      }
       document.querySelector("#submit").disabled = true;
       i++;
-      //   playerAvailableToPlay=true;
     } else {
       let errtext = $(".statusExtra").val();
       console.log(
