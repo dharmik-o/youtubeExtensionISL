@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset='utf-8'>
+    <title>Speech to ISL</title>
+    <meta name='viewport' content='width=device-width, initial-scale=1'>
+    
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- CWASA Styles and Scripts -->
+    <link rel="stylesheet" href="{{url_for('static',filename='css/cwasa.css')}}">
+    <script type="text/javascript" src="{{url_for('static',filename='js/allcsa.js')}}"></script>
+
+    <style>
+        body {
+            height: 100vh;
+            overflow: hidden;
+            background-color: #f8f9fa;
+        }
+        .main-container {
+            display: flex;
+            height: 100%;
+        }
+        .avatar-area {
+            flex: 3;
+            position: relative;
+            background: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-right: 2px solid #ddd;
+        }
+        #image-display {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            visibility: hidden;
+            z-index: 10;
+        }
+        .controls-area {
+            flex: 1;
+            padding: 30px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: #fff;
+            box-shadow: -5px 0 15px rgba(0,0,0,0.05);
+        }
+        .mic-btn {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            border: none;
+            background-color: #dc3545;
+            color: white;
+            font-size: 40px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(220, 53, 69, 0.4);
+        }
+        .mic-btn:hover {
+            transform: scale(1.1);
+            background-color: #bb2d3b;
+        }
+        .mic-btn.listening {
+            animation: pulse 1.5s infinite;
+            background-color: #198754;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(25, 135, 84, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0); }
+        }
+        .status-text {
+            margin-top: 20px;
+            font-size: 1.2rem;
+            color: #6c757d;
+            text-align: center;
+            min-height: 3rem;
+        }
+        .transcript-box {
+            margin-top: 20px;
+            width: 100%;
+            padding: 15px;
+            background: #f1f3f5;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .transcript-label {
+            font-weight: bold;
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.9rem;
+            color: #555;
+        }
+        .controls-wrapper {
+             /* Hide default controls if desired */
+             /* display: none; */
+        }
+    </style>
+
+    <script language="javascript">
+        // --- CWASA Globals ---
+        var tuavatarLoaded = false;
+        var playerAvailableToPlay = true; 
+        var sigmlList = null;
+
+        var initCfg = {
+            "avsbsl" : ["luna", "siggi", "anna", "marc", "francoise"],
+            "avSettings" : { "avList": "avsbsl", "initAv": "marc" }
+        };
+
+        // --- Helper: Wait for Avatar Idle ---
+        function waitForPlayerReady() {
+            return new Promise(resolve => {
+                let lastGloss = null;
+                let stableCount = 0;
+                const interval = setInterval(() => {
+                    const currentGloss = document.querySelector(".txtGloss.av0").value;
+                    if (currentGloss === "[none]" || currentGloss === "") {
+                        clearInterval(interval);
+                        resolve();
+                        return;
+                    }
+                    if (currentGloss === lastGloss) {
+                        stableCount++;
+                    } else {
+                        lastGloss = currentGloss;
+                        stableCount = 0;
+                    }
+                    if (stableCount >= 5) { 
+                        clearInterval(interval);
+                        resolve();
+                    }
+                }, 100);
+            });
+        }
+
+        // --- Helper: Image Display ---
+        function displayImage(url) {
+            const container = document.getElementById('image-display');
+            container.innerHTML = `<img src="${url}" style="max-width: 90%; max-height: 90%; object-fit: contain;">`;
+            container.style.visibility = 'visible';
+        }
+
+        function hideImage() {
+            document.getElementById('image-display').style.visibility = 'hidden';
+        }
+
+        // --- Play Single Word ---
+        function playWord(word) {
+            hideImage();
+            var sigmlPath = "/SignFiles/" + word + ".sigml";
+            console.log("Playing: " + sigmlPath);
+            
+            // UI Update
+            document.querySelector('.status-text').innerText = "Signing: " + word;
+
+            if (typeof CWASA !== 'undefined') {
+                CWASA.playSiGMLURL(sigmlPath);
+            }
+        }
+
+        // --- Process Queue (Async) ---
+        var wordQueue = [];
+        var isProcessing = false;
+
+        async function processQueue() {
+            if (isProcessing) return;
+            isProcessing = true;
+
+            while (wordQueue.length > 0) {
+                const item = wordQueue.shift();
+                await waitForPlayerReady();
+
+                if (item.type === 'ISL') {
+                    playWord(item.word);
+                } else if (item.type === 'image') {
+                    document.querySelector('.status-text').innerText = "Showing: " + item.word;
+                    displayImage(item.url);
+                    // Hold image for 3 seconds
+                    await new Promise(r => setTimeout(r, 3000));
+                    hideImage();
+                }
+                // Small buffer
+                await new Promise(r => setTimeout(r, 200));
+            }
+            
+            isProcessing = false;
+            document.querySelector('.status-text').innerText = "Finished. Click mic to speak again.";
+        }
+
+        // --- Speech Recognition & Backend Call ---
+        function startDictation() {
+            if (!('webkitSpeechRecognition' in window)) {
+                alert("Web Speech API is not supported in this browser. Please use Google Chrome.");
+                return;
+            }
+
+            var recognition = new webkitSpeechRecognition();
+            recognition.continuous = false; // Stop after one sentence
+            recognition.interimResults = false;
+            recognition.lang = "en-US";
+
+            var btn = document.querySelector('.mic-btn');
+            var status = document.querySelector('.status-text');
+
+            recognition.onstart = function() {
+                btn.classList.add('listening');
+                status.innerText = "Listening...";
+            };
+
+            recognition.onerror = function(event) {
+                btn.classList.remove('listening');
+                status.innerText = "Error: " + event.error;
+            };
+
+            recognition.onend = function() {
+                btn.classList.remove('listening');
+            };
+
+            recognition.onresult = function(event) {
+                var transcript = event.results[0][0].transcript;
+                document.getElementById('final-transcript').innerText = `"${transcript}"`;
+                status.innerText = "Processing text...";
+
+                // Send to Backend
+                fetch('/process_text', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: transcript })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.results && data.results.length > 0) {
+                        
+                        // --- UPDATE UI WITH ISL TEXT ---
+                        // Extract just the words to show the ISL sentence structure
+                        const islSentence = data.results.map(item => item.word).join(" ");
+                        document.getElementById('isl-transcript').innerText = islSentence;
+                        // -------------------------------
+
+                        wordQueue.push(...data.results);
+                        processQueue();
+                    } else {
+                        status.innerText = "No convertible words found.";
+                    }
+                })
+                .catch(err => {
+                    console.error(err);
+                    status.innerText = "Server Error.";
+                });
+            };
+
+            recognition.start();
+        }
+    </script>
+</head>
+<body onload="CWASA.init(initCfg);">
+
+<div class="main-container">
+    <!-- LEFT: Avatar and Image Area -->
+    <div class="avatar-area">
+        <div style="width: 100%; height: 90%;">
+            <table align="center" style="width:100%; height:100%;">
+                <tr align="center">
+                    <td width="100%" height="90%">
+                        <div class="CWASAAvatar av0" align="center"></div>
+                    </td>
+                </tr>
+                <tr>
+                    <td align="center">
+                        <div class="controls-wrapper">
+                            <span class="CWASAAvMenu av0"></span>
+                            <input type="button" value="Sign" class="bttnPlaySiGMLURL av0" style="display:none;" />
+                            <input type="button" value="Stop" class="bttnStop av0" />
+                            <span class="CWASASpeed av0"></span>
+                            <span style="font-size: 90%;">
+                                Gloss: <input class="txtGloss av0" value="[none]" type="text" readonly>
+                            </span>
+                            <input type="text" id="URLText" class="txtSiGMLURL av0 undisplayed" value="" />
+                        </div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+        <!-- Overlay Container for Pexels Images -->
+        <div id="image-display"></div>
+    </div>
+
+    <!-- RIGHT: Mic Controls -->
+    <div class="controls-area">
+        <button class="mic-btn" onclick="startDictation()">
+            🎤
+        </button>
+        <div class="status-text">Click mic to start</div>
+        
+        <!-- English Transcript -->
+        <div class="transcript-box">
+            <span class="transcript-label">You said:</span>
+            <span id="final-transcript" style="font-style: italic;">...</span>
+        </div>
+
+        <!-- ISL Transcript (New) -->
+        <div class="transcript-box" style="background-color: #e8f0fe;">
+            <span class="transcript-label">ISL Structure:</span>
+            <span id="isl-transcript" style="font-weight: bold; color: #0d6efd;">...</span>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset='utf-8'>
+    <meta http-equiv='X-UA-Compatible' content='IE=edge'>
+    <title>ISL Teaching Mode</title>
+    <meta name='viewport' content='width=device-width, initial-scale=1'>
+    
+    <!-- Bootstrap for nice layout -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- CWASA Styles and Scripts -->
+    <link rel="stylesheet" href="{{url_for('static',filename='css/cwasa.css')}}">
+    <script type="text/javascript" src="{{url_for('static',filename='js/allcsa.js')}}"></script>
+
+    <style>
+        body {
+            height: 100vh;
+            overflow: hidden;
+            background-color: #f4f4f4;
+        }
+        .main-container {
+            display: flex;
+            height: 100%;
+        }
+        .avatar-area {
+            flex: 3;
+            background: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-right: 2px solid #ddd;
+        }
+        .sidebar {
+            flex: 1;
+            background: #fff;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: -2px 0 5px rgba(0,0,0,0.1);
+        }
+        .sidebar h3 {
+            margin-bottom: 20px;
+            color: #333;
+            text-align: center;
+        }
+        .word-btn {
+            width: 100%;
+            margin-bottom: 10px;
+            padding: 15px;
+            font-size: 18px;
+            text-align: left;
+            transition: all 0.2s;
+        }
+        .word-btn:hover {
+            transform: translateX(5px);
+        }
+        /* Hide complex controls for teaching mode, keep it simple */
+        .CWASAAvMenu, .bttnStop, .CWASASpeed, .txtSF, .txtGloss, .spanInfo {
+            /* display: none !important; */ 
+            /* Uncomment above if you want to hide the extra controls */
+        }
+    </style>
+
+    <script language="javascript">
+        // Global variables required by allcsa.js (mimicking globals.js and index.html)
+        var tuavatarLoaded = false;
+        var playerAvailableToPlay = true; 
+        var sigmlList = null;
+
+        // Initial configuration for CWASA
+        var initCfg = {
+            "avsbsl" : ["luna", "siggi", "anna", "marc", "francoise"],
+            "avSettings" : { "avList": "avsbsl", "initAv": "marc" }
+        };
+
+        function playWord(word) {
+            // Ensure case matches words.txt exactly
+            // I -> I.sigml
+            // mother -> mother.sigml
+            
+            // Use ROOT RELATIVE path (starts with /) to ensure it finds the folder
+            // regardless of the current page URL.
+            var sigmlPath = "/SignFiles/" + word + ".sigml";
+            
+            console.log("Playing: " + sigmlPath);
+            
+            // Set URL in hidden field (useful for debugging/status display)
+            var urlInput = document.getElementById("URLText");
+            if(urlInput) {
+                urlInput.value = sigmlPath;
+            }
+            
+            // DIRECT API CALL: This is the robust way to trigger animation
+            // instead of simulating a click on the hidden button.
+            if (typeof CWASA !== 'undefined') {
+                CWASA.playSiGMLURL(sigmlPath);
+            } else {
+                console.error("CWASA library is not loaded or initialized yet.");
+            }
+        }
+    </script>
+</head>
+<body onload="CWASA.init(initCfg);">
+
+<div class="main-container">
+    <!-- LEFT: Avatar Area -->
+    <div class="avatar-area">
+        <div style="width: 100%; height: 90%;">
+            <table align="center" style="width:100%; height:100%;">
+                <tr align="center">
+                    <td width="100%" height="90%">
+                        <div class="CWASAAvatar av0" align="center"></div>
+                    </td>
+                </tr>
+                <tr>
+                    <td align="center">
+                        <!-- Controls (Hidden or Visible based on preference) -->
+                        <div class="controls-wrapper">
+                            <span class="CWASAAvMenu av0"></span>
+                            <input type="button" value="Sign" class="bttnPlaySiGMLURL av0" style="display:none;" />
+                            <input type="button" value="Stop" class="bttnStop av0" />
+                            <span class="CWASASpeed av0"></span>
+                            <span style="font-size: 90%;">
+                                Gloss: <input class="txtGloss av0" value="[none]" type="text" readonly>
+                            </span>
+                            <input type="text" id="URLText" class="txtSiGMLURL av0 undisplayed" value="" />
+                        </div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <!-- RIGHT: Sidebar with Predefined Words -->
+    <div class="sidebar">
+        <h3>Teaching Words</h3>
+        <p class="text-muted text-center mb-4">Click a word to sign</p>
+        
+        <!-- Note: Passing exact filenames as per words.txt -->
+        <!-- 'I' is typically capitalized in dictionaries, others lowercase -->
+        <button class="btn btn-outline-primary word-btn" onclick="playWord('I')">I</button>
+        <button class="btn btn-outline-primary word-btn" onclick="playWord('love')">Love</button>
+        <button class="btn btn-outline-primary word-btn" onclick="playWord('mother')">Mother</button>
+        <button class="btn btn-outline-primary word-btn" onclick="playWord('father')">Father</button>
+        <button class="btn btn-outline-primary word-btn" onclick="playWord('good')">Good</button>
+        <button class="btn btn-outline-primary word-btn" onclick="playWord('morning')">Morning</button>
+    </div>
+</div>
+
+</body>
+</html>

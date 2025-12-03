@@ -9,6 +9,7 @@ from dotenv import load_dotenv  # load variables from .env
 load_dotenv()  # ensure .env values are available
 
 # --- App and NLP Model Initialization ---
+# static_url_path='' allows serving static files (like SignFiles) from the root URL
 app = Flask(__name__, static_folder='static', static_url_path='')
 CORS(app) # Enable Cross-Origin Resource Sharing for the Flask app
 
@@ -165,6 +166,13 @@ def convert_to_isl_format(sentence: str, nlp):
 def index():
     return render_template('index.html')
 
+# --- NEW: Teaching Page Route ---
+@app.route('/teaching')
+def teaching():
+    return render_template('teaching.html')
+@app.route('/speech')
+def speech():
+    return render_template('speech.html')
 @app.route('/process_text', methods=['POST'])
 def process_text():
     data = request.get_json()
