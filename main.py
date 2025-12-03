@@ -139,13 +139,13 @@ def convert_to_isl_format(sentence: str, nlp):
     if subject and verb and final_object:
         isl_sentence = f"{subject.upper()} {final_object.upper()} {verb.upper()}"
     
-    # --- Case 2: Question sentences ---
-    elif question_word:
-        # E.g., "Who are you?" → "YOU WHO"
-        if subject:
-            isl_sentence = f"{subject.upper()} {question_word.upper()}"
-        else:
-            isl_sentence = f"{question_word.upper()} {verb.upper()}"
+    # --- Case 2: Question sentences (Commented out to handle complex sentences better) ---
+    # elif question_word:
+    #     # E.g., "Who are you?" → "YOU WHO"
+    #     if subject:
+    #         isl_sentence = f"{subject.upper()} {question_word.upper()}"
+    #     else:
+    #         isl_sentence = f"{question_word.upper()} {verb.upper()}"
 
     # --- Case 3: Imperative / short expressions (e.g., "Have a nice day") ---
     else:
